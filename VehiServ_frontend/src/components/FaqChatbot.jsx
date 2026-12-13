@@ -10,16 +10,23 @@ import { getChatbotResponse } from "@/services/chatbotService";
 // Role-tailored quick questions
 const roleQuickQuestions = {
   ADMIN: [
+    "Show platform stats",
     "How to approve a service centre?",
-    "How to view platform revenue & stats?",
-    "How to add or edit a service centre?",
+    "Show all bookings",
     "User management guidelines?",
   ],
   SERVICE_CENTER_ADMIN: [
+    "Show my bookings",
     "How to update booking status?",
-    "How do I reject a booking?",
     "How to handle Quick Service?",
     "Payment verification rules?",
+  ],
+  USER: [
+    "Show my bookings",
+    "What are car and bike service prices?",
+    "How do I book a service?",
+    "Do you offer doorstep pickup & drop?",
+    "Cancellation & refund policy?",
   ],
   DEFAULT: [
     "How do I book a service?",
@@ -77,8 +84,21 @@ const FormattedMessage = ({ text }) => {
   );
 };
 
+const getInitialGreeting = (user) => {
+  if (user?.role === "ADMIN") {
+    return `Welcome, Admin ${user.name || ""}! 🛡️ I am your VehiServe AI Assistant. I have live access to platform stats, bookings, users, and pending service centre registrations. How can I assist you today?`;
+  }
+  if (user?.role === "SERVICE_CENTER_ADMIN") {
+    return `Hello, Partner ${user.name || ""}! 🏢 I am your VehiServe Partner AI. I can look up bookings for your service centre by ID, track statuses, and verify payments. What can I do for you?`;
+  }
+  if (user?.name) {
+    return `Hi ${user.name}! 👋 I am your VehiServe AI Assistant. Ask me about any of your bookings (e.g. "details of booking #5"), pricing, slots, or doorstep pickup!`;
+  }
+  return "Hi there! 👋 I am your VehiServe AI Assistant. Ask me anything about vehicle servicing, transparent pricing, booking slots, or doorstep pickup!";
+};
+
 const FaqChatbot = () => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
   const [isThinking, setIsThinking] = useState(false);
@@ -88,40 +108,50 @@ const FaqChatbot = () => {
       ? "ADMIN"
       : user?.role === "SERVICE_CENTER_ADMIN"
       ? "SERVICE_CENTER_ADMIN"
+      : user
+      ? "USER"
       : "DEFAULT";
 
-  const initialGreeting = () => {
-    if (user?.role === "ADMIN") {
-      return `Welcome, Admin ${user.name || ""}! 🛡️ I am your VehiServe AI Assistant. I can help with service centre approvals, platform stats, dispute handling, and system configurations. How can I assist you today?`;
-    }
-    if (user?.role === "SERVICE_CENTER_ADMIN") {
-      return `Hello, Partner ${user.name || ""}! 🏢 I am your VehiServe Partner AI. I can guide you through managing customer bookings, updating status, handling walk-in quick service, and verifying payments. What can I do for you?`;
-    }
-    if (user?.name) {
-      return `Hi ${user.name}! 👋 I am your VehiServe AI Assistant. Ask me anything about car/bike servicing, pricing, slots, doorstep pickup, or live tracking!`;
-    }
-    return "Hi there! 👋 I am your VehiServe AI Assistant. Ask me anything about vehicle servicing, transparent pricing, booking slots, or doorstep pickup!";
-  };
+  const chatSessionKey = user?.id
+    ? `vehiserve_chat_user_${user.id}`
+    : user?.email
+    ? `vehiserve_chat_user_${user.email}`
+    : "vehiserve_chat_guest";
 
-  const [messages, setMessages] = useState([
-    {
-      role: "bot",
-      text: initialGreeting(),
-    },
-  ]);
-
+  const [messages, setMessages] = useState(() => [{ role: "bot", text: getInitialGreeting(user) }]);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isThinking]);
 
-  // When user role changes or logs in/out, update greeting if chat is fresh
+  // Restore or initialize per-user chat session whenever login state changes
   useEffect(() => {
-    if (messages.length === 1) {
-      setMessages([{ role: "bot", text: initialGreeting() }]);
+    if (authLoading) return;
+    try {
+      const saved = sessionStorage.getItem(chatSessionKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(parsed);
+          return;
+        }
+      }
+    } catch {
+      // Ignore corrupt session storage
     }
-  }, [user]);
+    setMessages([{ role: "bot", text: getInitialGreeting(user) }]);
+  }, [chatSessionKey, authLoading, user]);
+
+  // Persist messages for current logged-in user session
+  useEffect(() => {
+    if (authLoading) return;
+    try {
+      sessionStorage.setItem(chatSessionKey, JSON.stringify(messages.slice(-40)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [messages, chatSessionKey, authLoading]);
 
   const handleSend = async (textToSend) => {
     const text = (textToSend || input).trim();
@@ -134,17 +164,7 @@ const FaqChatbot = () => {
     setIsThinking(true);
 
     try {
-      const botReply = await getChatbotResponse(
-        text,
-        newHistory,
-        {
-          name: user?.name,
-          role: user?.role,
-          email: user?.email,
-          serviceCenterId: user?.serviceCenterId,
-        }
-      );
-
+      const botReply = await getChatbotResponse(text, newHistory, user);
       setMessages((prev) => [...prev, { role: "bot", text: botReply }]);
     } catch (err) {
       console.error("Chatbot unexpected error:", err);
@@ -152,7 +172,7 @@ const FaqChatbot = () => {
         ...prev,
         {
           role: "bot",
-          text: "I am ready to help! Please ask about vehicle service pricing, booking steps, doorstep pickup, or centre management.",
+          text: "I am ready to help! Please ask about your bookings, vehicle service pricing, booking steps, or centre management.",
         },
       ]);
     } finally {
@@ -161,7 +181,13 @@ const FaqChatbot = () => {
   };
 
   const handleReset = () => {
-    setMessages([{ role: "bot", text: initialGreeting() }]);
+    const fresh = [{ role: "bot", text: getInitialGreeting(user) }];
+    setMessages(fresh);
+    try {
+      sessionStorage.setItem(chatSessionKey, JSON.stringify(fresh));
+    } catch {
+      // Ignore
+    }
   };
 
   const quickQuestions = roleQuickQuestions[roleKey] || roleQuickQuestions.DEFAULT;
