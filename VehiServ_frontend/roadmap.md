@@ -1,0 +1,4 @@
+- [ ] Verify live login, booking assignment, service-center status updates, and admin portal where the available services permit.
+- [ ] Fix any confirmed request-routing or customer-location display defects without redesigning existing screens.
+- [ ] Add a previous-page control across routed screens with safe fallback navigation.
+- [ ] Review preview build/runtime signals and report verified results plus blockers.
