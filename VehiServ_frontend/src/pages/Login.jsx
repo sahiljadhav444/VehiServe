@@ -1,17 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, Wrench, ArrowRight, Mail, Lock, ShieldCheck, ChevronDown, ChevronUp } from "lucide-react";
+import { Eye, EyeOff, Wrench, ArrowRight, Mail, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/AuthContext";
 import { apiErrorMessage } from "@/services/api";
-
-const DEMO_ACCOUNTS = [
-  { label: "User",                 email: "user@vehiserve.com",  role: "USER",                 desc: "Book & track services" },
-  { label: "Service Center Admin", email: "sc1@vehiserve.com",   role: "SERVICE_CENTER_ADMIN", desc: "Accept/reject bookings" },
-  { label: "Platform Admin",       email: "admin@vehiserve.com", role: "ADMIN",                desc: "Full platform control" },
-];
 
 const Login = () => {
   const navigate = useNavigate();
@@ -20,7 +14,6 @@ const Login = () => {
   const [form, setForm] = useState({ email: "", password: "" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [showDemo, setShowDemo] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -37,22 +30,6 @@ const Login = () => {
       else navigate("/home");
     } catch (err) {
       setError(apiErrorMessage(err, "Login failed. Please try again."));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemoLogin = async (email) => {
-    setForm({ email, password: "demo1234" });
-    setError("");
-    setLoading(true);
-    try {
-      const user = await login(email, "demo1234");
-      if (user.role === "ADMIN") navigate("/admin");
-      else if (user.role === "SERVICE_CENTER_ADMIN") navigate("/admin/service-center");
-      else navigate("/home");
-    } catch (err) {
-      setError(apiErrorMessage(err, "Demo login failed. Make sure the backend is seeded."));
     } finally {
       setLoading(false);
     }
@@ -163,37 +140,6 @@ const Login = () => {
               )}
             </Button>
           </form>
-
-          <div className="mt-5">
-            <button
-              onClick={() => setShowDemo(!showDemo)}
-              className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-border bg-secondary text-sm font-medium text-foreground hover:bg-primary-light hover:border-primary/30 transition-all"
-            >
-              <span className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-primary" /> Try Demo Accounts
-              </span>
-              {showDemo ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
-            </button>
-
-            {showDemo && (
-              <div className="mt-2 space-y-2 animate-fade-in">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    onClick={() => handleDemoLogin(acc.email)}
-                    className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-border bg-card hover:border-primary hover:bg-primary-light transition-all text-left"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-foreground">{acc.label}</p>
-                      <p className="text-xs text-muted-foreground">{acc.email} · {acc.desc}</p>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-muted-foreground" />
-                  </button>
-                ))}
-                <p className="text-xs text-center text-muted-foreground pt-1">Password for all demo accounts: <span className="font-mono font-semibold">demo1234</span></p>
-              </div>
-            )}
-          </div>
 
           <div className="mt-6 text-center text-sm text-muted-foreground">
             Don't have an account?{" "}
