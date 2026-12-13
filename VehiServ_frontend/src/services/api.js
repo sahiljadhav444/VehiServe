@@ -36,6 +36,7 @@ api.interceptors.response.use(
 
 export const apiErrorMessage = (err, fallback = "Something went wrong.") => {
   if (err?.response?.data?.message) return err.response.data.message;
+  if (err?.response?.data?.error) return err.response.data.error;
   if (err?.response?.status === 401) return "Invalid email or password.";
   if (err?.response?.status === 403) return "You are not allowed to do that.";
   if (err?.code === "ECONNABORTED") return "Server is waking up (timeout). Please try again in a few seconds.";
